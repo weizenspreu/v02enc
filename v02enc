@@ -39,11 +39,12 @@ define("ARMOR_HEADER", "-----BEGIN V02ENC MESSAGE-----");
 define("KDF_ITERATIONS", 512000);
 
 # define lengths
-define("AES256_BLOCK_SIZE",  16);
-define("AES256_KEY_SIZE",    32);
-define("ARMOR_RAW_LENGTH",   48);
-define("SHA256_OUTPUT_SIZE", 32);
-define("STREAM_RAW_LENGTH",  ARMOR_RAW_LENGTH*200); // = ~8k blocks
+define("AES256_BLOCK_SIZE",        16);
+define("AES256_KEY_SIZE",          32);
+define("AES256_RANDOM_NONCE_SIZE",  8);
+define("ARMOR_RAW_LENGTH",         48);
+define("SHA256_OUTPUT_SIZE",       32);
+define("STREAM_RAW_LENGTH",        ARMOR_RAW_LENGTH*200); // = ~8k blocks
 
 # define encryption fields
 define("CHECKMAC",      "checkmac");
@@ -58,6 +59,7 @@ define("MESSAGE",       "message");
 define("MESSAGEMAC",    "messagemac");
 define("MESSAGEMACKEY", "messagemackey");
 define("MESSAGENONCE",  "messagenonce");
+define("NONCE",         "nonce");
 define("SUBKEY",        "subkey");
 define("SUBKEYCOUNT",   "subkeycount");
 define("SUBKEYHEADER",  "subkeyheader");
@@ -815,13 +817,14 @@ function encrypt_v02($input, $output, $recipients, &$error) {
             $data[MESSAGEMACKEY] = hash_hmac("sha256", "mac-message", $data[KEY], true); // generate mac key
 
             if ((false !== $data[ENCKEY]) && (false !== $data[HEADERMACKEY]) && (false !== $data[MESSAGEMACKEY])) {
-              # use the same time for both nonces
-              $time = time();
+              # use same random prefix for the header and message nonce
+              $data[NONCE] = openssl_random_pseudo_bytes(AES256_RANDOM_NONCE_SIZE, $strong_crypto_nonce);
 
-              $data[HEADERNONCE]  = hex2bin(sprintf("%016xFFFFFFFF00000000", $time)); // generate nonce
-              $data[MESSAGENONCE] = hex2bin(sprintf("%016x0000000000000000", $time)); // generate nonce
+              if ((false !== $data[NONCE]) && $strong_crypto_nonce) {
+                # prepare the header and message nonce
+                $data[HEADERNONCE]  = $data[NONCE]."\xFF\xFF\xFF\xFF\x00\x00\x00\x00"; // generate nonce
+                $data[MESSAGENONCE] = $data[NONCE]."\x00\x00\x00\x00\x00\x00\x00\x00"; // generate nonce
 
-              if ((false !== $data[HEADERNONCE]) && (false !== $data[MESSAGENONCE])) {
                 # iterate through recipients and generate rsa keys
                 $data[SUBKEY]       = [];
                 $data[SUBKEYCOUNT]  = 0;
@@ -903,10 +906,13 @@ function update_v02($input, $update, $output, $recipients, &$error) {
             $newdata[SUBKEYHEADER][$key] = $data[SUBKEYLIST][$key][SUBKEYHEADER];
           }
 
-          # !!! create a NEW message nonce to prevent nonce reuse
-          $newdata[MESSAGENONCE] = hex2bin(sprintf("%016x0000000000000000", time())); // generate nonce
+          # !!! create a NEW random prefix for the message nonce to prevent nonce reuse
+          $newdata[NONCE] = openssl_random_pseudo_bytes(AES256_RANDOM_NONCE_SIZE, $strong_crypto_nonce);
 
-          if (false !== $newdata[MESSAGENONCE]) {
+          if ((false !== $newdata[NONCE]) && $strong_crypto_nonce) {
+            # prepare the message nonce
+            $newdata[MESSAGENONCE] = $newdata[NONCE]."\x00\x00\x00\x00\x00\x00\x00\x00"; // generate nonce
+
             $result = encrypt_message($update, $output, $newdata, $error);
             if (!$result) {
               # keep the error text from encrypt_message()
