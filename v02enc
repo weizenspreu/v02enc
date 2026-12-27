@@ -1035,7 +1035,7 @@ function check_keychain($options, $rest, &$error) {
           $output = null;
 
           # execute the external command
-          $line = exec("/usr/bin/env security find-generic-password -a '".escapeshellarg($user["name"])."' -s '".escapeshellarg($keychainvalue)."' -w 2>/dev/null", $output, $exitcode);
+          $line = exec("/usr/bin/env security find-generic-password -a ".escapeshellarg($user["name"])." -s ".escapeshellarg($keychainvalue)." -w 2>/dev/null", $output, $exitcode);
 
           if ((false !== $line) && (0 < count($output)) && (0 === $exitcode)) {
             # decode keychain entry
@@ -1227,7 +1227,7 @@ function print_info($string) {
 }
 
 function print_help() {
-  print("v02enc v0.2b11\n");
+  print("v02enc v0.2b12\n");
   print("\n");
   print("Usage:\n");
   print("======\n");

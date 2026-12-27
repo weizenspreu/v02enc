@@ -1,3 +1,7 @@
+# 0.2b12 (2026-12-28)
+
+* fix shell escaping in macOS keychain handling
+
 # 0.2b11 (2026-02-04)
 
 * fix check if HEADERMACKEY was derived
