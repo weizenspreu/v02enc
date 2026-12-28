@@ -120,11 +120,17 @@ if [[ -n "${1}" ]] && [[ -n "${2}" ]] && [[ -n "${3}" ]]; then
     DIFFFILE2="${TEMPFILE2}";
   fi
 
+  # do not expand globs
+  set -o noglob
+
   # compare decrypted files
   IFS=$'\n' OUTPUT=($(/usr/bin/env diff --color=never -Npu "${DIFFFILE1}" "${DIFFFILE2}"))
 
   # store exit code
   EXITCODE="${?}"
+
+  # expand globs
+  set -o glob
 
   # only handle output if there was no error
   if [[ "${#OUTPUT[@]}" -gt "0" ]]; then

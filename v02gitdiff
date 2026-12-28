@@ -125,19 +125,26 @@ if [[ -n "${1}" ]] && [[ -n "${2}" ]] && [[ -n "${3}" ]] && [[ -n "${4}" ]] && [
     DIFFFILE2="${TEMPFILE2}";
   fi
 
+  # do not expand globs
+  set -o noglob
+
   # compare decrypted files
   IFS=$'\n' OUTPUT=($(/usr/bin/env diff --color=never -Npu "${DIFFFILE1}" "${DIFFFILE2}"))
 
   # store exit code
   EXITCODE="${?}"
 
+  # expand globs
+  set -o glob
+
+  # show mode changes
+  if [[ "${MODE1}" != "${MODE2}" ]]; then
+    echo "old mode ${MODE1}"
+    echo "new mode ${MODE2}"
+  fi
+
   # only handle output if there is any output
   if [[ "${#OUTPUT[@]}" -gt "0" ]]; then
-    if [[ "${MODE1}" != "${MODE2}" ]]; then
-      echo "old mode ${MODE1}"
-      echo "new mode ${MODE2}"
-    fi
-
     # check for the known exit code
     if [[ "${EXITCODE}" -eq "1" ]]; then
       # check if the output is a diff
