@@ -1477,7 +1477,7 @@ function main($arguments) {
                             } else {
                               # print method errors
                               print_error($error);
-                            $result = 13;
+                              $result = 13;
                             }
                           } finally {
                             if (!output_finit("output")) {
