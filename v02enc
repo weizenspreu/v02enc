@@ -1065,7 +1065,11 @@ function check_keychain($options, $rest, &$error) {
             if (!is_array($error)) {
               $error = [];
             }
-            $error[] = "Keychain entry does not exist: {$keychainvalue}";
+            if (128 === $exitcode) {
+              $error[] = "Keychain entry was not unlocked: {$keychainvalue}";
+            } else {
+              $error[] = "Keychain entry does not exist: {$keychainvalue}";
+            }
           }
         }
       } else {
@@ -1135,13 +1139,13 @@ function check_output($options, $rest, &$error) {
       $result = STDOUT_PATH;
     } elseif ("+" === $output[0]) {
       $result = STDERR_PATH;
-    } elseif (0 !== stripos($output[0], "php://")) {
+    } elseif ((0 < strlen($output[0])) && (0 !== stripos($output[0], "php://"))) {
       $result = $output[0];
     } else {
       if (!is_array($error)) {
         $error = [];
       }
-      $error[] = "Output is an invalid PHP path: {$output[0]}";
+      $error[] = "Output is an invalid path: {$output[0]}";
     }
   } elseif (1 < count($output)) {
     if (!is_array($error)) {
@@ -1396,8 +1400,10 @@ function main($arguments) {
 
             # ensure that STDIN is AT MOST used once
             $stdin_used = 0;
-            if (0 === strcasecmp($inputfile, STDIN_PATH)) {
-              $stdin_used++;
+            if (null !== $inputfile) {
+              if (0 === strcasecmp($inputfile, STDIN_PATH)) {
+                $stdin_used++;
+              }
             }
             if (0 === strcasecmp($update, STDIN_PATH)) {
               $stdin_used++;

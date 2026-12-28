@@ -76,9 +76,10 @@ Options:
 Notes:
 ======
 
-* You can only use one mode at a time, so either decrypt, encrypt or update.
-* You can only use one input at a time.
-* You can only use one output at a time.
+* You can only use one mode, so either decrypt, encrypt or update.
+* You can only use one input.
+* You can only use one output.
+* You can only use STDIN once.
 
 macOS Keychain:
 ===============

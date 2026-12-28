@@ -5,6 +5,7 @@
 * reject insensible argument combinations
 * reject zero-length keys and passwords with an error
 * improve cleanup of keys and passwords in `main()`
+* stabilize `v02wg-quick`, `v02gitdiff`, `v02hgdiff` and `vim02enc`
 
 # 0.2b11 (2026-02-04)
 
