@@ -2,6 +2,9 @@
 
 * fix shell escaping in macOS keychain handling
 * use a random nonce prefix instead of the UNIX timestamp to improve collision resistance
+* reject insensible argument combinations
+* reject zero-length keys and passwords with an error
+* improve cleanup of keys and passwords in `main()`
 
 # 0.2b11 (2026-02-04)
 

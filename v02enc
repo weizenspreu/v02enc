@@ -35,6 +35,12 @@
 define("ARMOR_FOOTER", "-----END V02ENC MESSAGE-----");
 define("ARMOR_HEADER", "-----BEGIN V02ENC MESSAGE-----");
 
+# define default file paths
+define("MEMORY_PATH", "php://memory");
+define("STDERR_PATH", "php://stderr");
+define("STDIN_PATH",  "php://stdin");
+define("STDOUT_PATH", "php://stdout");
+
 # define KDF iterations
 define("KDF_ITERATIONS", 512000);
 
@@ -976,7 +982,7 @@ function check_file($options, $rest, &$error) {
 
   if (1 === count($rest)) {
     if ("-" === $rest[0]) {
-      $result = "php://stdin";
+      $result = STDIN_PATH;
     } elseif (is_file($rest[0])) {
       $result = $rest[0];
     } else {
@@ -1008,7 +1014,7 @@ function check_key($options, $rest, &$error) {
 
     foreach ($key as $keyvalue) {
       if ("-" === $keyvalue) {
-        $result[] = "php://stdin";
+        $result[] = STDIN_PATH;
       } elseif (is_file($keyvalue)) {
         $result[] = $keyvalue;
       } else {
@@ -1085,7 +1091,7 @@ function check_input($options, $rest, &$error) {
   $input = get_opt_values($options, "i", "input");
   if (1 === count($input)) {
     if ("-" === $input[0]) {
-      $result = "php://stdin";
+      $result = STDIN_PATH;
     } elseif (is_file($input[0])) {
       $result = $input[0];
     } else {
@@ -1126,11 +1132,16 @@ function check_output($options, $rest, &$error) {
   $output = get_opt_values($options, "o", "output");
   if (1 === count($output)) {
     if ("-" === $output[0]) {
-      $result = "php://stdout";
+      $result = STDOUT_PATH;
     } elseif ("+" === $output[0]) {
-      $result = "php://stderr";
-    } else {
+      $result = STDERR_PATH;
+    } elseif (0 !== stripos($output[0], "php://")) {
       $result = $output[0];
+    } else {
+      if (!is_array($error)) {
+        $error = [];
+      }
+      $error[] = "Output is an invalid PHP path: {$output[0]}";
     }
   } elseif (1 < count($output)) {
     if (!is_array($error)) {
@@ -1159,7 +1170,7 @@ function check_update($options, $rest, &$error) {
   $update = get_opt_values($options, "u", "update");
   if (1 === count($update)) {
     if ("-" === $update[0]) {
-      $result = "php://stdin";
+      $result = STDIN_PATH;
     } elseif (is_file($update[0])) {
       $result = $update[0];
     } else {
@@ -1282,9 +1293,10 @@ function print_help() {
   print("Notes:\n");
   print("======\n");
   print("\n");
-  print("* You can only use one mode at a time, so either decrypt, encrypt or update.\n");
-  print("* You can only use one input at a time.\n");
-  print("* You can only use one output at a time.\n");
+  print("* You can only use one mode, so either decrypt, encrypt or update.\n");
+  print("* You can only use one input.\n");
+  print("* You can only use one output.\n");
+  print("* You can only use STDIN once.\n");
   print("\n");
   print("macOS Keychain:\n");
   print("===============\n");
@@ -1334,225 +1346,296 @@ function main($arguments) {
   $password = check_password($options, $rest, $error);
   $update   = check_update(  $options, $rest, $error);
 
-  # only proceed if we have not encountered a configuration error
-  if ((!is_array($error)) || (0 === count($error))) {
-    # handle help first
-    if ($help || (1 === count($arguments))) {
-      print_help();
-    } else {
-      # ensure that only one mode is selected
-      if (($decrypt ^ $encrypt ^ (false !== $update)) && !($decrypt && $encrypt && (false !== $update))) {
-        # ensure that at most one input type is provided
-        if (((false === $file) && (false === $input) && (false === $message)) ||
-            (((false !== $file) ^ (false !== $input) ^ (false !== $message)) && !((false !== $file) && (false !== $input) && (false !== $message)))) {
-          $inputfile = "php://stdin";
+  # we have to ensure to zeroize secrets (key, keychain, password)
+  try {
+    # only proceed if we have not encountered a configuration error
+    if ((!is_array($error)) || (0 === count($error))) {
+      # handle help first
+      if ($help || (1 === count($arguments))) {
+        print_help();
+      } else {
+        # ensure that EXACTLY one mode is used
+        $modes_used = 0;
+        if ($decrypt) {
+          $modes_used++;
+        }
+        if ($encrypt) {
+          $modes_used++;
+        }
+        if (false !== $update) {
+          $modes_used++;
+        }
+
+        if (1 === $modes_used) {
+          # ensure that AT MOST one input is used
+          $inputs_used = 0;
           if (false !== $file) {
-            $inputfile = $file;
-          } elseif (false !== $input) {
-            $inputfile = $input;
-          } elseif (false !== $message) {
-            $inputfile = null;
+            $inputs_used++;
+          }
+          if (false !== $input) {
+            $inputs_used++;
+          }
+          if (false !== $message) {
+            $inputs_used++;
           }
 
-          $outputfile = "php://stdout";
-          if (false !== $output) {
-            $outputfile = $output;
-          }
-
-          $recipients = [];
-          if (false !== $key) {
-            foreach ($key as $keyvalue) {
-              $tmp = file_get_contents($keyvalue);
-              if (false !== $tmp) {
-                $recipients[] = $tmp;
-              }
+          if (1 >= $inputs_used) {
+            $inputfile = STDIN_PATH;
+            if (false !== $file) {
+              $inputfile = $file;
+            } elseif (false !== $input) {
+              $inputfile = $input;
+            } elseif (false !== $message) {
+              $inputfile = null;
             }
-          }
-          if (false !== $keychain) {
-            foreach ($keychain as $keychainvalue) {
-              $recipients[] = $keychainvalue;
-            }
-          }
-          if (false !== $password) {
-            foreach ($password as $passwordvalue) {
-              $recipients[] = $passwordvalue;
-            }
-          }
-          $recipients = array_unique($recipients);
 
-          # ensure that there is at least one recipient
-          if (0 < count($recipients)) {
-            $inputstream = false;
+            $outputfile = STDOUT_PATH;
+            if (false !== $output) {
+              $outputfile = $output;
+            }
 
-            if (null === $inputfile) {
-              # write $message into memory stream
-              $inputstream = fopen("php://memory", "rwb");
-              if (false !== $inputstream) {
-                if ((strlen($message) !== fwrite($inputstream, $message)) || !rewind($inputstream)) {
-                  # some error occurred
-                  fclose($inputstream);
-                  $inputstream = false;
+            # ensure that STDIN is AT MOST used once
+            $stdin_used = 0;
+            if (0 === strcasecmp($inputfile, STDIN_PATH)) {
+              $stdin_used++;
+            }
+            if (0 === strcasecmp($update, STDIN_PATH)) {
+              $stdin_used++;
+            }
+            if (false !== $key) {
+              foreach ($key as $keyvalue) {
+                if (0 === strcasecmp($keyvalue, STDIN_PATH)) {
+                  $stdin_used++;
                 }
               }
-            } else {
-              $inputstream = fopen($inputfile, "rb");
             }
 
-            if (false !== $inputstream) {
-              try {
-                if (input_init("input", $inputstream)) {
-                  try {
-                    $outputstream = fopen($outputfile, "wb");
-                    if (false !== $outputstream) {
-                      try {
-                        if (output_init("output", $outputstream)) {
-                          try {
-                            # prepare execution
-                            $success = false;
-                            $error   = "";
+            if (1 >= $stdin_used) {
+              $insecure   = false;
+              $recipients = [];
 
-                            if ($decrypt) {
-                              # prepare input dearmoring
-                              if (input_dearmor("input")) {
-                                # try to decrypt
-                                $success = decrypt_v02("input", "output", $recipients, $error);
-                              } else {
-                                $error = "Input could not be dearmored.";
-                              }
-                            } elseif ($encrypt) {
-                              # prepare output armoring
-                              if (!$armor || output_armor("output")) {
-                                # try to encrypt
-                                $success = encrypt_v02("input", "output", $recipients, $error);
-                              } else {
-                                $error = "Output could not be armored.";
-                              }
-                            } elseif (false !== $update) {
-                              # prepare input dearmoring
-                              if (input_dearmor("input")) {
-                                # prepare output armoring
-                                if (!$armor || output_armor("output")) {
-                                  $updatestream = fopen($update, "rb");
-                                  if (false !== $updatestream) {
-                                    try {
-                                      if (input_init("update", $updatestream)) {
-                                        try {
-                                          $success = update_v02("input", "update", "output", $recipients, $error);
-                                        } finally {
-                                          if (!input_finit("update")) {
-                                            $error = "Update could not be finalized.";
+              # we have to ensure to zeroize secrets (recipients)
+              try {
+                if (false !== $key) {
+                  foreach ($key as $keyvalue) {
+                    $tmp = file_get_contents($keyvalue);
+                    if (false !== $tmp) {
+                      $recipients[] = $tmp;
+
+                      # prevent empty strings
+                      $insecure = ($insecure || (0 === strlen($tmp)));
+                    }
+                  }
+                }
+                if (false !== $keychain) {
+                  foreach ($keychain as $keychainvalue) {
+                    $recipients[] = $keychainvalue;
+
+                    # prevent empty strings
+                    $insecure = ($insecure || (0 === strlen($keychainvalue)));
+                  }
+                }
+                if (false !== $password) {
+                  foreach ($password as $passwordvalue) {
+                    $recipients[] = $passwordvalue;
+
+                    # prevent empty strings
+                    $insecure = ($insecure || (0 === strlen($passwordvalue)));
+                  }
+                }
+                $recipients = array_unique($recipients);
+
+                # ensure that there is at least one and at most 2^16-1 recipients
+                if ((0 < count($recipients)) && (0xffff >= count($recipients))) {
+                  # prevent zero-length keys and passwords
+                  if (!$insecure) {
+                    $inputstream = false;
+
+                    if (null === $inputfile) {
+                      # write $message into memory stream
+                      $inputstream = fopen(MEMORY_PATH, "rwb");
+                      if (false !== $inputstream) {
+                        if ((strlen($message) !== fwrite($inputstream, $message)) || !rewind($inputstream)) {
+                          # some error occurred
+                          fclose($inputstream);
+                          $inputstream = false;
+                        }
+                      }
+                    } else {
+                      $inputstream = fopen($inputfile, "rb");
+                    }
+
+                    if (false !== $inputstream) {
+                      try {
+                        if (input_init("input", $inputstream)) {
+                          try {
+                            $outputstream = fopen($outputfile, "wb");
+                            if (false !== $outputstream) {
+                              try {
+                                if (output_init("output", $outputstream)) {
+                                  try {
+                                    # prepare execution
+                                    $success = false;
+                                    $error   = "";
+
+                                    if ($decrypt) {
+                                      # prepare input dearmoring
+                                      if (input_dearmor("input")) {
+                                        # try to decrypt
+                                        $success = decrypt_v02("input", "output", $recipients, $error);
+                                      } else {
+                                        $error = "Input could not be dearmored.";
+                                      }
+                                    } elseif ($encrypt) {
+                                      # prepare output armoring
+                                      if (!$armor || output_armor("output")) {
+                                        # try to encrypt
+                                        $success = encrypt_v02("input", "output", $recipients, $error);
+                                      } else {
+                                        $error = "Output could not be armored.";
+                                      }
+                                    } elseif (false !== $update) {
+                                      # prepare input dearmoring
+                                      if (input_dearmor("input")) {
+                                        # prepare output armoring
+                                        if (!$armor || output_armor("output")) {
+                                          $updatestream = fopen($update, "rb");
+                                          if (false !== $updatestream) {
+                                            try {
+                                              if (input_init("update", $updatestream)) {
+                                                try {
+                                                  $success = update_v02("input", "update", "output", $recipients, $error);
+                                                } finally {
+                                                  if (!input_finit("update")) {
+                                                    $error = "Update could not be finalized.";
+                                                  }
+                                                }
+                                              } else {
+                                                $error = "Update could not be initialized.";
+                                              }
+                                            } finally {
+                                              if (!fclose($updatestream)) {
+                                                $error = "Update could not be closed.";
+                                              }
+                                            }
+                                          } else {
+                                            $error = "Update could not be opened.";
                                           }
+                                        } else {
+                                          $error = "Output could not be armored.";
                                         }
                                       } else {
-                                        $error = "Update could not be initialized.";
-                                      }
-                                    } finally {
-                                      if (!fclose($updatestream)) {
-                                        $error = "Update could not be closed.";
+                                        $error = "Input could not be dearmored.";
                                       }
                                     }
-                                  } else {
-                                    $error = "Update could not be opened.";
+
+                                    # ensure that the execution succeeded
+                                    if ($success) {
+                                      # warn user if file handling ended before eof, this can happen
+                                      # with armored files that have additional content after the
+                                      # armor footer, this is not an error but expected behaviour,
+                                      # skip this test on update as we will only read the header
+                                      # when updating an existing file
+                                      if ($decrypt || $encrypt) {
+                                        if (input_trailing("input")) {
+                                          print_info("The input contains unprocessed trailing content.");
+                                        }
+                                      }
+                                    } else {
+                                      # print method errors
+                                      print_error($error);
+                                      $result = 15;
+                                    }
+                                  } finally {
+                                    if (!output_finit("output")) {
+                                      print_error("Output could not be finalized.");
+
+                                      # only overwrite exit code if it is not set
+                                      if (0 === $result) {
+                                        $result = 14;
+                                      }
+                                    }
                                   }
                                 } else {
-                                  $error = "Output could not be armored.";
+                                  print_error("Output could not be initialized.");
+                                  $result = 13;
                                 }
-                              } else {
-                                $error = "Input could not be dearmored.";
-                              }
-                            }
+                              } finally {
+                                if (!fclose($outputstream)) {
+                                  print_error("Output could not be closed.");
 
-                            # ensure that the execution succeeded
-                            if ($success) {
-                              # warn user if file handling ended before eof, this can happen
-                              # with armored files that have additional content after the
-                              # armor footer, this is not an error but expected behaviour,
-                              # skip this test on update as we will only read the header
-                              # when updating an existing file
-                              if ($decrypt || $encrypt) {
-                                if (input_trailing("input")) {
-                                  print_info("The input contains unprocessed trailing content.");
+                                  # only overwrite exit code if it is not set
+                                  if (0 === $result) {
+                                    $result = 12;
+                                  }
                                 }
                               }
                             } else {
-                              # print method errors
-                              print_error($error);
-                              $result = 13;
+                              print_error("Output could not be opened.");
+                              $result = 11;
                             }
                           } finally {
-                            if (!output_finit("output")) {
-                              print_error("Output could not be finalized.");
+                            if (!input_finit("input")) {
+                              print_error("Input could not be finalized.");
 
                               # only overwrite exit code if it is not set
                               if (0 === $result) {
-                                $result = 12;
+                                $result = 10;
                               }
                             }
                           }
                         } else {
-                          print_error("Output could not be initialized.");
-                          $result = 11;
+                          print_error("Input could not be initialized.");
+                          $result = 9;
                         }
                       } finally {
-                        if (!fclose($outputstream)) {
-                          print_error("Output could not be closed.");
+                        if (!fclose($inputstream)) {
+                          print_error("Input could not be closed.");
 
                           # only overwrite exit code if it is not set
                           if (0 === $result) {
-                            $result = 10;
+                            $result = 8;
                           }
                         }
                       }
                     } else {
-                      print_error("Output could not be opened.");
-                      $result = 9;
+                      print_error("Input could not be opened.");
+                      $result = 7;
                     }
-                  } finally {
-                    if (!input_finit("input")) {
-                      print_error("Input could not be finalized.");
-
-                      # only overwrite exit code if it is not set
-                      if (0 === $result) {
-                        $result = 8;
-                      }
-                    }
-                  }
-                } else {
-                  print_error("Input could not be initialized.");
-                  $result = 7;
-                }
-              } finally {
-                if (!fclose($inputstream)) {
-                  print_error("Input could not be closed.");
-
-                  # only overwrite exit code if it is not set
-                  if (0 === $result) {
+                  } else {
+                    print_error("You must not provide zero-length recipient keys or passwords.");
                     $result = 6;
                   }
+                } else {
+                  print_error("You have to provide at least one and at most 2^16-1 keys or passwords.");
+                  $result = 5;
                 }
+              } finally {
+                zeroize_array($recipients);
               }
             } else {
-              print_error("Input could not be opened.");
-              $result = 5;
+              print_error("You can only use STDIN once.");
+              $result = 4;
             }
           } else {
-            print_error("You have to provide at least one key or password.");
-            $result = 4;
+            print_error("You can only provide one file or input or message.");
+            $result = 3;
           }
         } else {
-          print_error("You can only provide one file or input or message.");
-          $result = 3;
+          print_error("You can only select decrypt or encrypt or update.");
+          $result = 2;
         }
-      } else {
-        print_error("You can only select decrypt or encrypt or update.");
-        $result = 2;
       }
+    } else {
+      foreach ($error as $line) {
+        print_error($line);
+      }
+      $result = 1;
     }
-  } else {
-    foreach ($error as $line) {
-      print_error($line);
-    }
-    $result = 1;
+  } finally {
+    zeroize_array($key);
+    zeroize_array($keychain);
+    zeroize_array($password);
   }
 
   return $result;
