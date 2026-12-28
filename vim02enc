@@ -11,8 +11,8 @@ TEMPFILE=""
 
 # ensure cleanup even on unexpected exits
 cleanup() {
-  # delete the outputf ifle if we did not encounter the tantrum
-  if [[ "${OUTPUTKEEP}" -ne "0" ]] && [[ -n "${OUTPUTFILE}" ]] && [[ -f "${OUTPUTFILE}" ]]; then
+  # delete the output only if we did not encounter the tantrum
+  if [[ "${OUTPUTKEEP}" -eq "0" ]] && [[ -n "${OUTPUTFILE}" ]] && [[ -f "${OUTPUTFILE}" ]]; then
     /usr/bin/env rm -f "${OUTPUTFILE}"
   fi
 
