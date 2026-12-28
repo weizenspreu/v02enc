@@ -135,7 +135,7 @@ if [[ -n "${1}" ]] && [[ -n "${2}" ]] && [[ -n "${3}" ]] && [[ -n "${4}" ]] && [
   EXITCODE="${?}"
 
   # expand globs
-  set -o glob
+  set +o noglob
 
   # show mode changes
   if [[ "${MODE1}" != "${MODE2}" ]]; then
