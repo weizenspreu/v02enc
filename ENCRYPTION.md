@@ -19,7 +19,7 @@ Messages in the v02 format have the following fields:
 * **headernonce** is 16 bytes in size and **SHOULD** contain a cryptographically strong random number as the first 8 bytes, `FFh` as the next 4 bytes and `00h` as the last 4 bytes
 * **messagenonce** is 16 bytes in size and **SHOULD** contain a cryptographically strong random number as the first 8 bytes and `00h` as the last 8 bytes
 * **subkeycount** is 2 bytes in size and **MUST** denote the number of upcoming subkey blocks
-* **subkeyheader** is the AES-256-CTR encrypted subkey
+* **subkeyheader** is 32 bytes in size and the AES-256-CTR encrypted **key**
 * **headermac** is 32 bytes in size and **MUST** contain the HMAC-SHA-256 MAC of all previous fields in their given order
 * **message** is the AES-256-CTR encrypted message
 * **messagemac** is 32 bytes in size and **MUST** contain the HMAC-SHA-256 MAC of all previous fields in their given order
@@ -39,10 +39,10 @@ Messages in the v02 format use the following keys:
 
 Keys in the v02 format have the following purposes:
 
-* **enckey** in combination with **nonce** is used to encrypt the message using AES-256-CTR
-* **headermackey** is used as the key to calculate the **headermac** value using HMAC-SHA-256 over the following fields: `[version:01][salt:32][subkeynonce:16][subkeycount:02][subkeymessage:32][...][subkeymessage:32][nonce:16]`
-* **messagemackey** is used as the key to calculate the **messagemac** value using HMAC-SHA-256 over the following fields: `[version:01][salt:32][subkeynonce:16][subkeycount:02][subkeymessage:32][...][subkeymessage:32][nonce:16][headermac:32][message:nn]`
-* **subkey** in combination with **headernonce** is used to encrypt the key using AES-256-CTR
+* **enckey** in combination with **messagenonce** is used to encrypt the **message** using AES-256-CTR
+* **headermackey** is used as the key to calculate the **headermac** value using HMAC-SHA-256 over the following fields: `[version:01][headersalt:32][headernonce:16][messagenonce:16][subkeycount:02][subkeyheader:32][...][subkeyheader:32]`
+* **messagemackey** is used as the key to calculate the **messagemac** value using HMAC-SHA-256 over the following fields: `[version:01][headersalt:32][headernonce:16][messagenonce:16][subkeycount:02][subkeyheader:32][...][subkeyheader:32][headermac:32][message:nn]`
+* **subkey** in combination with **headernonce** is used to encrypt the **key** using AES-256-CTR
 
 ## Example
 
@@ -55,8 +55,9 @@ PASSWORD0000="password0001" &&
 PASSWORD0001="password0002" &&
 VERSION="02" &&
 HEADERSALT=$(openssl rand -hex 32) &&
-HEADERNONCE=$(printf "%016xFFFFFFFF00000000" "$(date +%s)") &&
-MESSAGENONCE=$(printf "%016x0000000000000000" "$(date +%s)") &&
+NONCE=$(openssl rand -hex 8) &&
+HEADERNONCE="${NONCE}ffffffff00000000" &&
+MESSAGENONCE="${NONCE}0000000000000000" &&
 SUBKEYCOUNT="0002" &&
 KEY=$(openssl rand -hex 32) &&
 ENCKEY=$(echo -n "enc" | openssl dgst -binary -mac "HMAC" -macopt "hexkey:$KEY" -sha256 | xxd -p | tr -d "\n") &&
