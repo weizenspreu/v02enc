@@ -60,7 +60,7 @@ if [[ -n "${1}" ]] && [[ -n "${2}" ]]; then
       fi
     fi
 
-    if [[ ${V02ENC_KEY} == "-" ]] || [[ -f "${V02ENC_KEY}" ]]; then
+    if [[ "${V02ENC_KEY}" == "-" ]] || [[ -f "${V02ENC_KEY}" ]]; then
       # check if we are running macOS
       OS="$(/usr/bin/env uname -s | /usr/bin/env tr "[:upper:]" "[:lower:]")"
 
@@ -82,6 +82,9 @@ if [[ -n "${1}" ]] && [[ -n "${2}" ]]; then
 
             # keep exit code
             EXITCODE="${?}"
+          else
+            echo "ERROR: symlink to STDIN could not be created: ${INTERFACE}" >&2
+            EXITCODE="6"
           fi
         else
           echo "ERROR: decrypted Wireguard configuration already exists: ${INTERFACE}" >&2

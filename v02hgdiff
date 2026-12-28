@@ -74,7 +74,7 @@ if [[ -n "${1}" ]] && [[ -n "${2}" ]] && [[ -n "${3}" ]]; then
         fi
       fi
 
-      if [[ ${V02ENC_KEY} == "-" ]] || [[ -f "${V02ENC_KEY}" ]]; then
+      if [[ "${V02ENC_KEY}" == "-" ]] || [[ -f "${V02ENC_KEY}" ]]; then
         if [[ -f "${FILE1}" ]] && [[ "${FILE1: -7}" == ".v02enc" ]]; then
           # generate the temporary file name
           TEMPFILE1="$(/usr/bin/env mktemp)"
