@@ -494,7 +494,7 @@ function increment($counter, $increment = 0x01) {
 }
 
 # reusable header decryption
-function decrypt_header($input, $recipients, &$data, &$error) {
+function decrypt_header($input, &$recipients, &$data, &$error) {
   $result = false;
   $error  = false;
 
@@ -798,7 +798,7 @@ function encrypt_message($input, $output, &$data, &$error) {
   return $result;
 }
 
-function decrypt_v02($input, $output, $recipients, &$error) {
+function decrypt_v02($input, $output, &$recipients, &$error) {
   $result = false;
   $error  = false;
 
@@ -824,7 +824,7 @@ function decrypt_v02($input, $output, $recipients, &$error) {
   return $result;
 }
 
-function encrypt_v02($input, $output, $recipients, &$error) {
+function encrypt_v02($input, $output, &$recipients, &$error) {
   $result = false;
   $error  = false;
 
@@ -853,7 +853,7 @@ function encrypt_v02($input, $output, $recipients, &$error) {
                 $data[HEADERNONCE]  = $data[NONCE]."\xFF\xFF\xFF\xFF\x00\x00\x00\x00"; // generate nonce
                 $data[MESSAGENONCE] = $data[NONCE]."\x00\x00\x00\x00\x00\x00\x00\x00"; // generate nonce
 
-                # iterate through recipients and generate rsa keys
+                # iterate through recipients and generate keys
                 $data[SUBKEY]       = [];
                 $data[SUBKEYCOUNT]  = 0;
                 $data[SUBKEYHEADER] = [];
@@ -905,7 +905,7 @@ function encrypt_v02($input, $output, $recipients, &$error) {
   return $result;
 }
 
-function update_v02($input, $update, $output, $recipients, &$error) {
+function update_v02($input, $update, $output, &$recipients, &$error) {
   $result = false;
   $error  = false;
 
@@ -976,7 +976,7 @@ function zeroize_array(&$array) {
         if (is_array($array[$key])) {
           $result = $result && zeroize_array($array[$key]);
         } elseif (is_string($array[$key])) {
-          // override string
+          # override string
           sodium_memzero($array[$key]);
         }
       }
@@ -1455,6 +1455,9 @@ function main($arguments) {
 
                       # prevent empty strings
                       $insecure = ($insecure || (0 === strlen($tmp)));
+                    } else {
+                      # always fail if the file cannot be read
+                      $insecure = true;
                     }
                   }
                 }
@@ -1643,7 +1646,7 @@ function main($arguments) {
                       $result = 7;
                     }
                   } else {
-                    print_error("You must not provide zero-length recipient keys or passwords.");
+                    print_error("You must not provide unreadable or zero-length recipient keys or passwords.");
                     $result = 6;
                   }
                 } else {

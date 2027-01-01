@@ -5,6 +5,8 @@
 * fix fopen mode for in-memory inputs
 * improve header decryption speed
 * allow spaces and tabs in ASCII-armored output
+* reduce number of key copies in memory
+* surface unreadable key files
 
 # 0.2b13 (2027-01-01)
 
