@@ -7,6 +7,7 @@
 * allow spaces and tabs in ASCII-armored output
 * reduce number of key copies in memory
 * surface unreadable key files
+* fix empty lines in block-aligned ASCII-armored files
 
 # 0.2b13 (2027-01-01)
 

@@ -387,12 +387,14 @@ function output_finit($name) {
       $result = true;
 
       if ($__OUTPUTS[$name][ARMOR]) {
-        # write rest of the output buffer
-        $tmp     = base64_encode($__OUTPUTS[$name][BUFFER]);
-        $result &= (strlen($tmp) === fwrite($__OUTPUTS[$name][STREAM], $tmp));
+        if (0 < strlen($__OUTPUTS[$name][BUFFER])) {
+          # write rest of the output buffer
+          $tmp     = base64_encode($__OUTPUTS[$name][BUFFER]);
+          $result &= (strlen($tmp)+1 === fwrite($__OUTPUTS[$name][STREAM], "{$tmp}\n"));
+        }
 
         # write armor footer
-        $result &= (strlen(ARMOR_FOOTER)+1 === fwrite($__OUTPUTS[$name][STREAM], "\n".ARMOR_FOOTER));
+        $result &= (strlen(ARMOR_FOOTER) === fwrite($__OUTPUTS[$name][STREAM], ARMOR_FOOTER));
 
         # clean-up leftovers
         $__OUTPUTS[$name][BUFFER] = "";
@@ -404,7 +406,7 @@ function output_finit($name) {
     }
   }
 
-  return $result;
+  return (bool)$result;
 }
 
 function output_init($name, $stream) {
@@ -472,7 +474,7 @@ function output_write($name, $data) {
     }
   }
 
-  return $result;
+  return (bool)$result;
 }
 
 ##### CRYPTOGRAPHIC FUNCTIONS #####
