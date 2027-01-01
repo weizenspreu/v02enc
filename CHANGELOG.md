@@ -1,3 +1,12 @@
+# 0.2b14 (2027-01-01)
+
+* fix erronous trailing content error on block-aligned binary files
+* use `sodium_memzero()` to override strings
+
+# 0.2b13 (2027-01-01)
+
+_\[skipped\]_
+
 # 0.2b12 (2026-12-28)
 
 * fix shell escaping in macOS keychain handling

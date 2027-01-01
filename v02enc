@@ -2,7 +2,7 @@
 <?php
 
 /*
-  Copyright (c) 2023-2026, WeizenSpreu
+  Copyright (c) 2023-2027, WeizenSpreu
   Copyright (c) 2016-2023, SysEleven GmbH
   All rights reserved.
 
@@ -323,17 +323,23 @@ function input_trailing($name) {
       # check if we reached eof
       $result = !feof($__INPUTS[$name][STREAM]);
 
-      # only continue if we have an armored file
-      if ($result && input_isarmor($name)) {
-        $line = "";
+      # continue if we have not reached the end of the file yet
+      if ($result) {
+        if (input_isarmor($name)) {
+          $line = "";
 
-        # consume empty lines
-        while (!feof($__INPUTS[$name][STREAM]) && (false !== $line) && (0 === strlen($line))) {
-          $line = input_readln($name);
+          # consume empty lines
+          while (!feof($__INPUTS[$name][STREAM]) && (false !== $line) && (0 === strlen($line))) {
+            $line = input_readln($name);
+          }
+
+          # check if we reached eof or encountered additional content
+          $result = (!feof($__INPUTS[$name][STREAM]) || (0 < strlen($line)));
+        } else {
+          # try to read a single byte, it should fail
+          $byte = fread($__INPUTS[$name][STREAM], 1);
+          $result = ((false !== $byte) && (0 < strlen($byte)));
         }
-
-        # check if we reached eof or encountered additional content
-        $result = (!feof($__INPUTS[$name][STREAM]) || (0 < strlen($line)));
       }
     }
   }
@@ -953,9 +959,8 @@ function zeroize_array(&$array) {
       if (is_array($array[$key])) {
         $result = $result && zeroize_array($array[$key]);
       } elseif (is_string($array[$key])) {
-        for ($i = 0; $i < strlen($array[$key]); $i++) {
-          $array[$key][$i] = "\0";
-        }
+        // override string
+        sodium_memzero($array[$key]);
       }
     }
   }
@@ -1248,7 +1253,7 @@ function print_info($string) {
 }
 
 function print_help() {
-  print("v02enc v0.2b12\n");
+  print("v02enc v0.2b14\n");
   print("\n");
   print("Usage:\n");
   print("======\n");
@@ -1405,8 +1410,10 @@ function main($arguments) {
                 $stdin_used++;
               }
             }
-            if (0 === strcasecmp($update, STDIN_PATH)) {
-              $stdin_used++;
+            if (false !== $update) {
+              if (0 === strcasecmp($update, STDIN_PATH)) {
+                $stdin_used++;
+              }
             }
             if (false !== $key) {
               foreach ($key as $keyvalue) {
@@ -1482,7 +1489,7 @@ function main($arguments) {
                                   try {
                                     # prepare execution
                                     $success = false;
-                                    $error   = "";
+                                    $error   = false;
 
                                     if ($decrypt) {
                                       # prepare input dearmoring
@@ -1513,7 +1520,10 @@ function main($arguments) {
                                                   $success = update_v02("input", "update", "output", $recipients, $error);
                                                 } finally {
                                                   if (!input_finit("update")) {
-                                                    $error = "Update could not be finalized.";
+                                                    if (false !== $error) {
+                                                      $error .= "\n";
+                                                    }
+                                                    $error .= "Update could not be finalized.";
                                                   }
                                                 }
                                               } else {
@@ -1521,7 +1531,10 @@ function main($arguments) {
                                               }
                                             } finally {
                                               if (!fclose($updatestream)) {
-                                                $error = "Update could not be closed.";
+                                                if (false !== $error) {
+                                                  $error .= "\n";
+                                                }
+                                                $error .= "Update could not be closed.";
                                               }
                                             }
                                           } else {
@@ -1548,8 +1561,11 @@ function main($arguments) {
                                         }
                                       }
                                     } else {
-                                      # print method errors
-                                      print_error($error);
+                                      # only print the error text if it is set but always change the exit code
+                                      if (false !== $error) {
+                                        # print method errors
+                                        print_error($error);
+                                      }
                                       $result = 15;
                                     }
                                   } finally {
