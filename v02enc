@@ -1282,7 +1282,7 @@ function print_help() {
   print("  [-d|--decrypt|-e|--encrypt|-u <file>|--update <file>]\n");
   print("  [-a|--armor]\n");
   print("  [-c <string>|--keychain <string>]\n");
-  print("  [-h|-help]\n");
+  print("  [-h|--help]\n");
   print("  [-i <file>|--input <file>]\n");
   print("  [-k <file>|--key <file>]*\n");
   print("  [-m|--message <string>]\n");
