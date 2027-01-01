@@ -2,6 +2,9 @@
 
 * fix erronous trailing content error on block-aligned binary files
 * use `sodium_memzero()` to override strings
+* fix fopen mode for in-memory inputs
+* improve header decryption speed
+* allow spaces and tabs in ASCII-armored output
 
 # 0.2b13 (2027-01-01)
 

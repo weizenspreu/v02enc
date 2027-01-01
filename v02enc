@@ -53,6 +53,7 @@ define("SHA256_OUTPUT_SIZE",       32);
 define("STREAM_RAW_LENGTH",        ARMOR_RAW_LENGTH*200); // = ~8k blocks
 
 # define encryption fields
+define("CANDIDATEKEY",  "candidatekey");
 define("CHECKMAC",      "checkmac");
 define("ENCKEY",        "enckey");
 define("HEADER",        "header");
@@ -109,19 +110,23 @@ function input_dearmor($name) {
         } else {
           $line = "";
 
+          # ensure that the read byte was not a line break
+          $byte = trim($byte, "\n\r");
+
           # consume empty lines
           while (!input_eof($name) && (false !== $line) && (0 === strlen($line))) {
             $line = input_readln($name);
 
-            # handle the byte that was initially read
+            # handle the byte that was initially read,
+            # remove tabs and spaces
             if (false !== $line) {
-              $line = trim($byte.$line, "\n\r");
+              $line = trim($byte.$line, " \t");
               $byte = "";
             }
           }
 
           # check if we found the armor header
-          if (ARMOR_HEADER === $line) {
+          if (0 === strcmp(ARMOR_HEADER, $line)) {
             $__INPUTS[$name][ARMOR] = true;
 
             # this was successful
@@ -232,6 +237,9 @@ function input_read($name, $length) {
             # read next line
             $tmp = input_readln($name);
             if (false !== $tmp) {
+              # remove tabs and spaces
+              $tmp = trim($tmp, " \t");
+
               # ignore empty line
               if (0 < strlen($tmp)) {
                 # check if we found the armor footer
@@ -293,7 +301,7 @@ function input_readln($name) {
     if (array_key_exists($name, $__INPUTS)) {
       $result = fgets($__INPUTS[$name][STREAM]);
       if (false !== $result) {
-        # remove line breaks from the end of the line
+        # remove line breaks
         $result = trim($result, "\n\r");
       }
     }
@@ -331,6 +339,11 @@ function input_trailing($name) {
           # consume empty lines
           while (!feof($__INPUTS[$name][STREAM]) && (false !== $line) && (0 === strlen($line))) {
             $line = input_readln($name);
+
+            # remove tabs and spaces
+            if (false !== $line) {
+              $line = trim($line, " \t");
+            }
           }
 
           # check if we reached eof or encountered additional content
@@ -519,17 +532,20 @@ function decrypt_header($input, $recipients, &$data, &$error) {
           # set default key value
           $data[KEY] = false;
 
+          # prepare the candidate keys
+          $data[CANDIDATEKEY] = [];
+
           # iterate through the recipients and see whether we find a fitting key
           $keys    = array_keys($recipients);
           $subkeys = array_keys($data[SUBKEYLIST]);
-          foreach ($subkeys as $subkey) {
-            foreach ($keys as $key) {
-              # derive secure key from recipient key and salt
-              $data[SUBKEYLIST][$subkey][SUBKEY][$key] = hash_pbkdf2("sha256", $recipients[$key], $data[HEADERSALT], KDF_ITERATIONS, 0, true);
+          foreach ($keys as $key) {
+            # derive secure key from recipient key and salt
+            $data[CANDIDATEKEY][$key] = hash_pbkdf2("sha256", $recipients[$key], $data[HEADERSALT], KDF_ITERATIONS, 0, true);
 
-              if (false !== $data[SUBKEYLIST][$subkey][SUBKEY][$key]) {
+            if (false !== $data[CANDIDATEKEY][$key]) {
+              foreach ($subkeys as $subkey) {
                 # decrypt subkey with derived secure key
-                $data[SUBKEYLIST][$subkey][KEY][$key] = openssl_decrypt($data[SUBKEYLIST][$subkey][SUBKEYHEADER], "aes-256-ctr", $data[SUBKEYLIST][$subkey][SUBKEY][$key], OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, $data[HEADERNONCE]);
+                $data[SUBKEYLIST][$subkey][KEY][$key] = openssl_decrypt($data[SUBKEYLIST][$subkey][SUBKEYHEADER], "aes-256-ctr", $data[CANDIDATEKEY][$key], OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, $data[HEADERNONCE]);
 
                 if (false !== $data[SUBKEYLIST][$subkey][KEY][$key]) {
                   # generate mac keys
@@ -951,16 +967,18 @@ function update_v02($input, $update, $output, $recipients, &$error) {
 function zeroize_array(&$array) {
   $result = false;
 
-  if (is_array($array)) {
-    $result = true;
+  if (function_exists("sodium_memzero")) {
+    if (is_array($array)) {
+      $result = true;
 
-    $keys = array_keys($array);
-    foreach ($keys as $key) {
-      if (is_array($array[$key])) {
-        $result = $result && zeroize_array($array[$key]);
-      } elseif (is_string($array[$key])) {
-        // override string
-        sodium_memzero($array[$key]);
+      $keys = array_keys($array);
+      foreach ($keys as $key) {
+        if (is_array($array[$key])) {
+          $result = $result && zeroize_array($array[$key]);
+        } elseif (is_string($array[$key])) {
+          // override string
+          sodium_memzero($array[$key]);
+        }
       }
     }
   }
@@ -1466,7 +1484,7 @@ function main($arguments) {
 
                     if (null === $inputfile) {
                       # write $message into memory stream
-                      $inputstream = fopen(MEMORY_PATH, "rwb");
+                      $inputstream = fopen(MEMORY_PATH, "r+b");
                       if (false !== $inputstream) {
                         if ((strlen($message) !== fwrite($inputstream, $message)) || !rewind($inputstream)) {
                           # some error occurred
