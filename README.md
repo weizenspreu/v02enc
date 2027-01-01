@@ -36,7 +36,7 @@ Usage:
   [-d|--decrypt|-e|--encrypt|-u <file>|--update <file>]
   [-a|--armor]
   [-c <string>|--keychain <string>]
-  [-h|-help]
+  [-h|--help]
   [-i <file>|--input <file>]
   [-k <file>|--key <file>]*
   [-m|--message <string>]
